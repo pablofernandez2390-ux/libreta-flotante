@@ -31,7 +31,7 @@ async function pintar() {
   if (q.trim()) { const ids = new Set((await Puente.llamar('buscar', { q })).ids); if (yo !== vez) return; l = notas.filter(n => ids.has(n.id)); }
   if (!notas.length) c.innerHTML = `<div class="vacio"><h2>Todavía no hay notas</h2><p class="nota-chica">Copiá algo en cualquier app y guardalo acá. Queda en la libreta aunque el portapapeles lo pierda.</p><div class="fila"><button class="btn fuerte" data-g>${I.bajar} Guardar lo copiado</button></div></div>`;
   else if (!l.length) c.innerHTML = '<p class="nota-chica" style="margin-top:18px">Ninguna nota tiene esas palabras.</p>';
-  else c.innerHTML = '<div class="notas">' + l.map(n => `<div class="nota${act && act.id === n.id ? ' act' : ''}" data-id="${esc(n.id)}"><button class="ver">${n.tipo === 'imagen' ? `<img alt="" data-mini="${esc(n.id)}" ${minis[n.id] ? `src="${minis[n.id]}"` : ''}>` : ''}<span><b>${n.fijada ? I.fijar : ''}<i>${esc(nombre(n))}</i></b>${n.descripcion ? `<small>${esc(n.descripcion)}</small>` : ''}${n.tipo === 'imagen' ? (n.descripcion ? '' : '<small>Imagen</small>') : `<small${n.descripcion ? ' class="cod"' : ''}>${esc(n.inicio)}</small>`}</span></button><button class="copiar" aria-label="Copiar ${esc(nombre(n))}">${I.copiar}Copiar</button></div>`).join('') + '</div>';
+  else c.innerHTML = '<div class="notas">' + l.map(n => `<div class="nota${act && act.id === n.id ? ' act' : ''}" data-id="${esc(n.id)}"><button class="ver">${n.tipo === 'imagen' ? `<img alt="" data-mini="${esc(n.id)}" ${minis[n.id] ? `src="${minis[n.id]}"` : ''}>` : ''}<span><b>${n.fijada ? I.fijar : ''}<i>${esc(nombre(n))}</i></b>${n.descripcion ? `<small class="des">${esc(n.descripcion)}</small>` : ''}${n.tipo === 'imagen' ? (n.descripcion ? '' : '<small>Imagen</small>') : `<small${n.descripcion ? ' class="cod"' : ''}>${esc(n.inicio)}</small>`}</span></button><button class="copiar" aria-label="Copiar ${esc(nombre(n))}">${I.copiar}Copiar</button></div>`).join('') + '</div>';
   c.onclick = e => { if (e.target.closest('[data-g]')) return void guardarCopiado(); const d = e.target.closest('.nota'); if (!d) return; if (e.target.closest('.copiar')) copiar(d.dataset.id); else abrir(d.dataset.id); };
   for (const m of c.querySelectorAll('[data-mini]:not([src])')) { try { m.src = minis[m.dataset.mini] = (await Puente.llamar('imagen', { id: m.dataset.mini, max: 160 })).datos; } catch (e) { /* queda el recuadro */ } }
 }
@@ -51,12 +51,12 @@ async function abrir(id, foco) {
 async function nueva() { await volcar(); act = { id: '', tipo: 'texto', titulo: '', descripcion: '', fijada: false, texto: '' }; mostrarEditor('txt'); pintar(); }
 function mostrarEditor(foco) {
   const im = act.tipo === 'imagen'; sucio = false; document.body.classList.add('editando'); ED.hidden = false;
-  ED.innerHTML = `<div class="ecab"><button class="ic volver" id="eVolver" aria-label="Volver a las notas">${I.atras}</button><input id="tit" maxlength="120" placeholder="Título" aria-label="Título" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}"><button class="ic" id="eBorrar" aria-label="Borrar la nota">${I.borrar}</button></div><input id="desc" maxlength="300" placeholder="Descripción: para qué sirve" aria-label="Descripción" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}">
+  ED.innerHTML = `<div class="ecab"><button class="ic volver" id="eVolver" aria-label="Volver a las notas">${I.atras}</button><input id="tit" maxlength="120" placeholder="Título" aria-label="Título" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}"><button class="ic" id="eBorrar" aria-label="Borrar la nota">${I.borrar}</button></div><textarea id="desc" rows="1" maxlength="300" placeholder="Descripción: para qué sirve" aria-label="Descripción" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}"></textarea>
     ${im ? `<div class="lamina"><img alt="${esc(act.titulo || 'Imagen guardada')}" src="${act.v.datos}"></div>` : '<textarea id="txt" aria-label="Texto de la nota" placeholder="Escribí o pegá el texto" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>'}
     <div class="cuenta" id="cta"></div><div class="herr"><button class="btn fuerte" id="eCopiar">${I.copiar}<span>Copiar</span></button>${im ? '' : `<button class="btn" id="ePegar">${I.pegar} Pegar</button>`}${PANEL ? '' : `<button class="ic" id="eComp" aria-label="Compartir">${I.compartir}</button>`}<button class="ic" id="eFijar" aria-label="Fijar arriba">${I.fijar}</button></div>`;
   const tit = $('#tit'), des = $('#desc'), x = $('#txt'); tit.value = act.titulo; des.value = act.descripcion; if (x) { x.value = act.texto; x.scrollTop = 0; }
   const cambia = () => { sucio = true; act.titulo = tit.value; act.descripcion = des.value; if (x) act.texto = x.value; clearTimeout(espera); espera = setTimeout(volcar, 500); cuenta(); };
-  tit.oninput = des.oninput = cambia; if (x) { x.oninput = cambia; x.onselect = x.onkeyup = x.onclick = cuenta; }
+  tit.oninput = cambia; des.oninput = () => { if (/\n/.test(des.value)) des.value = des.value.replace(/\s*\n\s*/g, ' '); crecer(); cambia(); }; crecer(); if (x) { x.oninput = cambia; x.onselect = x.onkeyup = x.onclick = cuenta; }
   tit.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); des.focus(); } };
   des.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (x) x.focus(); else des.blur(); } };
   $('#eVolver').onclick = () => cerrarEditor(); $('#eFijar').setAttribute('aria-pressed', !!act.fijada);
@@ -67,6 +67,8 @@ function mostrarEditor(foco) {
   $('#eBorrar').onclick = async () => { if (act.id || act.texto) { if (!await preguntar('¿Borrar esta nota?', `“${nombre({ ...act, inicio: act.texto })}” se borra de la libreta. No se puede deshacer.`, 'Borrar', true)) return; } clearTimeout(espera); sucio = false; try { await cola; if (act.id) await Puente.llamar('borrar', { id: act.id }); } catch (e) { falla(e); } cerrarEditor(true); recargar(); };
   cuenta(); if (foco) { const f = $('#' + foco); if (f) f.focus(); }
 }
+/* La descripción se ve entera: el campo toma el alto que necesita */
+function crecer() { const d = $('#desc'); if (!d) return; d.style.height = 'auto'; d.style.height = d.scrollHeight + 1 + 'px'; }
 const marcado = () => { const x = $('#txt'); return x && x.selectionEnd > x.selectionStart ? x.value.slice(x.selectionStart, x.selectionEnd) : ''; };
 function cuenta() {
   const c = $('#cta'); if (!c || !act) return; if (act.tipo === 'imagen') { c.textContent = act.v.ancho + ' × ' + act.v.alto + ' píxeles'; return; }
@@ -142,5 +144,5 @@ if (Puente.App) Puente.App.addListener('backButton', atras);
 async function tema() { try { const e = await Puente.llamar('estado'); document.documentElement.dataset.tema = e.oscuro ? 'oscuro' : 'claro'; $('meta[name=theme-color]').content = e.oscuro ? '#16151a' : '#f3f3f5'; if (Puente.Barras) Puente.Barras.setStyle({ style: e.oscuro ? 'DARK' : 'LIGHT' }).catch(() => {}); } catch (e) { /* colores claros */ } }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', tema);
 document.addEventListener('visibilitychange', () => { if (document.hidden) volcar(); else if (!PANEL) { if (sec === 'globo') pGlobo(); else if (!act) recargar(); } });
-addEventListener('resize', () => { LI.hidden = sec !== 'notas' && innerWidth < 900; });
+addEventListener('resize', () => { crecer(); LI.hidden = sec !== 'notas' && innerWidth < 900; });
 tema().then(() => PANEL ? recargar() : ir('notas')).catch(falla).then(() => Puente.ventana('lista-ya'));
