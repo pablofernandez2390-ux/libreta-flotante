@@ -54,8 +54,11 @@ final class Almacen {
             switch (que) {
                 case "lista": r = new JSONObject().put("notas", indice(c)); break;
                 case "leer": r = new JSONObject().put("texto", texto(c, nota(indice(c), d.getString("id")))); break;
-                case "guardar": r = guardar(c, d.optString("id", ""), d.optString("titulo", ""), d.optString("texto", "")); break;
-                case "titular": r = cambiar(c, d.getString("id"), "titulo", limpio(d.optString("titulo", ""))); break;
+                case "guardar": r = guardar(c, d.optString("id", ""), d.optString("titulo", ""), d.optString("texto", ""), d.optString("descripcion", "")); break;
+                case "titular":
+                    cambiar(c, d.getString("id"), "descripcion", breve(d.optString("descripcion", "")));
+                    r = cambiar(c, d.getString("id"), "titulo", limpio(d.optString("titulo", "")));
+                    break;
                 case "fijar": r = cambiar(c, d.getString("id"), "fijada", d.getBoolean("si")); break;
                 case "borrar": r = borrar(c, d.getString("id")); break;
                 case "buscar": r = buscar(c, d.optString("q", "")); break;
@@ -144,6 +147,12 @@ final class Almacen {
         return s.length() > 120 ? s.substring(0, 120) : s;
     }
 
+    /** La descripción va en el índice, aparte del texto: al copiar la nota no se copia */
+    private static String breve(String t) {
+        String s = t.replaceAll("\\s+", " ").trim();
+        return s.length() > 300 ? s.substring(0, 300) : s;
+    }
+
     private static String nuevoId() {
         return Long.toString(System.currentTimeMillis(), 36) + Integer.toString(1000 + (contador++ % 9000), 36);
     }
@@ -155,7 +164,11 @@ final class Almacen {
 
     /* ---------- Notas ---------- */
 
-    static synchronized JSONObject guardar(Context c, String id, String titulo, String texto) throws Exception {
+    static JSONObject guardar(Context c, String id, String titulo, String texto) throws Exception {
+        return guardar(c, id, titulo, texto, "");
+    }
+
+    static synchronized JSONObject guardar(Context c, String id, String titulo, String texto, String descripcion) throws Exception {
         JSONArray a = indice(c);
         JSONObject n;
         long ahora = System.currentTimeMillis();
@@ -170,7 +183,7 @@ final class Almacen {
             escribir(archivo(c, n), texto.getBytes(StandardCharsets.UTF_8));
             n.put("inicio", inicio(texto));
         }
-        n.put("titulo", limpio(titulo)).put("cambiada", ahora);
+        n.put("titulo", limpio(titulo)).put("descripcion", breve(descripcion)).put("cambiada", ahora);
         grabar(c, a);
         return n;
     }
@@ -204,7 +217,7 @@ final class Almacen {
         JSONArray a = indice(c), r = new JSONArray();
         for (int i = 0; i < a.length(); i++) {
             JSONObject n = a.getJSONObject(i);
-            String s = plano(n.optString("titulo") + "\n" + texto(c, n));
+            String s = plano(n.optString("titulo") + "\n" + n.optString("descripcion") + "\n" + texto(c, n));
             boolean va = true;
             for (String w : p) va = va && s.contains(w);
             if (va) r.put(n.getString("id"));
@@ -368,10 +381,18 @@ final class Almacen {
                 String nombre = v.getString("archivo"), tipo = v.getString("tipo");
                 if (!f.containsKey(nombre) || !nombre.equals(v.getString("id") + nombre.substring(nombre.indexOf('.'))) || nombre.endsWith(".txt") != "texto".equals(tipo)) continue;
                 for (int j = 0; j < a.length(); j++) if (a.getJSONObject(j).getString("id").equals(v.getString("id"))) mia = a.getJSONObject(j);
-                if (mia != null && mia.optLong("cambiada") >= v.optLong("cambiada")) continue;
+                String cuenta = breve(v.optString("descripcion"));
+                if (mia != null && mia.optLong("cambiada") >= v.optLong("cambiada")) {
+                    // La tuya es más nueva y queda como está; solo se completa la descripción si no tenía
+                    if (mia.optString("descripcion").isEmpty() && !cuenta.isEmpty()) {
+                        mia.put("descripcion", cuenta);
+                        puestas++;
+                    }
+                    continue;
+                }
                 escribir(new File(carpeta(c), nombre), bytes(f.get(nombre)));
                 JSONObject n = mia == null ? new JSONObject() : mia;
-                n.put("id", v.getString("id")).put("tipo", tipo).put("archivo", nombre).put("titulo", limpio(v.optString("titulo"))).put("inicio", inicio(v.optString("inicio")))
+                n.put("id", v.getString("id")).put("tipo", tipo).put("archivo", nombre).put("titulo", limpio(v.optString("titulo"))).put("descripcion", cuenta).put("inicio", inicio(v.optString("inicio")))
                     .put("fijada", v.optBoolean("fijada")).put("creada", v.optLong("creada")).put("cambiada", v.optLong("cambiada"));
                 if (mia == null) {
                     a.put(n);
