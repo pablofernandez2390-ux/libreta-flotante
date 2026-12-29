@@ -31,7 +31,7 @@ async function pintar() {
   if (q.trim()) { const ids = new Set((await Puente.llamar('buscar', { q })).ids); if (yo !== vez) return; l = notas.filter(n => ids.has(n.id)); }
   if (!notas.length) c.innerHTML = `<div class="vacio"><h2>Todavía no hay notas</h2><p class="nota-chica">Copiá algo en cualquier app y guardalo acá. Queda en la libreta aunque el portapapeles lo pierda.</p><div class="fila"><button class="btn fuerte" data-g>${I.bajar} Guardar lo copiado</button></div></div>`;
   else if (!l.length) c.innerHTML = '<p class="nota-chica" style="margin-top:18px">Ninguna nota tiene esas palabras.</p>';
-  else c.innerHTML = '<div class="notas">' + l.map(n => `<div class="nota${act && act.id === n.id ? ' act' : ''}" data-id="${esc(n.id)}"><button class="ver">${n.tipo === 'imagen' ? `<img alt="" data-mini="${esc(n.id)}" ${minis[n.id] ? `src="${minis[n.id]}"` : ''}>` : ''}<span><b>${n.fijada ? I.fijar : ''}<i>${esc(nombre(n))}</i></b><small>${n.tipo === 'imagen' ? 'Imagen' : esc(n.inicio)}</small></span></button><button class="copiar" aria-label="Copiar ${esc(nombre(n))}">${I.copiar}Copiar</button></div>`).join('') + '</div>';
+  else c.innerHTML = '<div class="notas">' + l.map(n => `<div class="nota${act && act.id === n.id ? ' act' : ''}" data-id="${esc(n.id)}"><button class="ver">${n.tipo === 'imagen' ? `<img alt="" data-mini="${esc(n.id)}" ${minis[n.id] ? `src="${minis[n.id]}"` : ''}>` : ''}<span><b>${n.fijada ? I.fijar : ''}<i>${esc(nombre(n))}</i></b>${n.descripcion ? `<small>${esc(n.descripcion)}</small>` : ''}${n.tipo === 'imagen' ? (n.descripcion ? '' : '<small>Imagen</small>') : `<small${n.descripcion ? ' class="cod"' : ''}>${esc(n.inicio)}</small>`}</span></button><button class="copiar" aria-label="Copiar ${esc(nombre(n))}">${I.copiar}Copiar</button></div>`).join('') + '</div>';
   c.onclick = e => { if (e.target.closest('[data-g]')) return void guardarCopiado(); const d = e.target.closest('.nota'); if (!d) return; if (e.target.closest('.copiar')) copiar(d.dataset.id); else abrir(d.dataset.id); };
   for (const m of c.querySelectorAll('[data-mini]:not([src])')) { try { m.src = minis[m.dataset.mini] = (await Puente.llamar('imagen', { id: m.dataset.mini, max: 160 })).datos; } catch (e) { /* queda el recuadro */ } }
 }
@@ -43,21 +43,22 @@ let espera = null, sucio = false, cola = Promise.resolve();
 async function abrir(id, foco) {
   await volcar(); const n = notas.find(x => x.id === id); if (!n) return;
   try {
-    if (n.tipo === 'imagen') { const v = await Puente.llamar('imagen', { id, max: 1400 }); act = { id, tipo: 'imagen', titulo: n.titulo, fijada: n.fijada, v }; }
-    else act = { id, tipo: 'texto', titulo: n.titulo, fijada: n.fijada, texto: (await Puente.llamar('leer', { id })).texto };
+    if (n.tipo === 'imagen') { const v = await Puente.llamar('imagen', { id, max: 1400 }); act = { id, tipo: 'imagen', titulo: n.titulo, descripcion: n.descripcion || '', fijada: n.fijada, v }; }
+    else act = { id, tipo: 'texto', titulo: n.titulo, descripcion: n.descripcion || '', fijada: n.fijada, texto: (await Puente.llamar('leer', { id })).texto };
     mostrarEditor(foco); pintar();
   } catch (e) { falla(e); }
 }
-async function nueva() { await volcar(); act = { id: '', tipo: 'texto', titulo: '', fijada: false, texto: '' }; mostrarEditor('txt'); pintar(); }
+async function nueva() { await volcar(); act = { id: '', tipo: 'texto', titulo: '', descripcion: '', fijada: false, texto: '' }; mostrarEditor('txt'); pintar(); }
 function mostrarEditor(foco) {
   const im = act.tipo === 'imagen'; sucio = false; document.body.classList.add('editando'); ED.hidden = false;
-  ED.innerHTML = `<div class="ecab"><button class="ic volver" id="eVolver" aria-label="Volver a las notas">${I.atras}</button><input id="tit" maxlength="120" placeholder="Título" aria-label="Título" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}"><button class="ic" id="eBorrar" aria-label="Borrar la nota">${I.borrar}</button></div>
+  ED.innerHTML = `<div class="ecab"><button class="ic volver" id="eVolver" aria-label="Volver a las notas">${I.atras}</button><input id="tit" maxlength="120" placeholder="Título" aria-label="Título" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}"><button class="ic" id="eBorrar" aria-label="Borrar la nota">${I.borrar}</button></div><input id="desc" maxlength="300" placeholder="Descripción: para qué sirve" aria-label="Descripción" autocomplete="off" enterkeyhint="${im ? 'done' : 'next'}">
     ${im ? `<div class="lamina"><img alt="${esc(act.titulo || 'Imagen guardada')}" src="${act.v.datos}"></div>` : '<textarea id="txt" aria-label="Texto de la nota" placeholder="Escribí o pegá el texto" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>'}
     <div class="cuenta" id="cta"></div><div class="herr"><button class="btn fuerte" id="eCopiar">${I.copiar}<span>Copiar</span></button>${im ? '' : `<button class="btn" id="ePegar">${I.pegar} Pegar</button>`}${PANEL ? '' : `<button class="ic" id="eComp" aria-label="Compartir">${I.compartir}</button>`}<button class="ic" id="eFijar" aria-label="Fijar arriba">${I.fijar}</button></div>`;
-  const tit = $('#tit'), x = $('#txt'); tit.value = act.titulo; if (x) { x.value = act.texto; x.scrollTop = 0; }
-  const cambia = () => { sucio = true; act.titulo = tit.value; if (x) act.texto = x.value; clearTimeout(espera); espera = setTimeout(volcar, 500); cuenta(); };
-  tit.oninput = cambia; if (x) { x.oninput = cambia; x.onselect = x.onkeyup = x.onclick = cuenta; }
-  tit.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (x) x.focus(); else tit.blur(); } };
+  const tit = $('#tit'), des = $('#desc'), x = $('#txt'); tit.value = act.titulo; des.value = act.descripcion; if (x) { x.value = act.texto; x.scrollTop = 0; }
+  const cambia = () => { sucio = true; act.titulo = tit.value; act.descripcion = des.value; if (x) act.texto = x.value; clearTimeout(espera); espera = setTimeout(volcar, 500); cuenta(); };
+  tit.oninput = des.oninput = cambia; if (x) { x.oninput = cambia; x.onselect = x.onkeyup = x.onclick = cuenta; }
+  tit.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); des.focus(); } };
+  des.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (x) x.focus(); else des.blur(); } };
   $('#eVolver').onclick = () => cerrarEditor(); $('#eFijar').setAttribute('aria-pressed', !!act.fijada);
   $('#eCopiar').onclick = async () => { try { const s = marcado(); if (s) await Puente.llamar('copiar', { texto: s }); else { await volcar(); if (!im && !act.texto) { avisar('La nota está vacía'); return; } await Puente.llamar('copiar', im ? { id: act.id } : { texto: act.texto }); } copiado(s ? 'Selección copiada' : 'Copiado'); } catch (e) { falla(e); } };
   if (x) $('#ePegar').onclick = async () => { try { await Puente.esperarFoco(); const r = await Puente.llamar('portapapeles'); if (r.tipo === 'texto') { x.setRangeText(r.texto, x.selectionStart, x.selectionEnd, 'end'); cambia(); } else if (r.tipo === 'imagen') { avisar('Lo copiado es una imagen: quedó en una nota aparte'); recargar(); } else avisar('No hay nada copiado'); } catch (e) { falla(e); } };
@@ -75,10 +76,10 @@ function cuenta() {
 /* Guarda lo pendiente. Va en fila para que dos guardados seguidos no creen dos notas. */
 function volcar(forzar) {
   clearTimeout(espera); const a = act; if (!a || (!sucio && forzar !== true)) return cola; sucio = false;
-  if (!a.id && !(a.texto || '').trim() && !(a.titulo || '').trim()) return cola;
-  const d = { titulo: a.titulo || '', texto: a.texto || '' };
+  if (!a.id && !(a.texto || '').trim() && !(a.titulo || '').trim() && !(a.descripcion || '').trim()) return cola;
+  const d = { titulo: a.titulo || '', descripcion: a.descripcion || '', texto: a.texto || '' };
   cola = cola.then(async () => {
-    try { if (a.tipo === 'imagen') await Puente.llamar('titular', { id: a.id, titulo: d.titulo }); else { const n = await Puente.llamar('guardar', { id: a.id, ...d }); if (!a.id && a.fijada) await Puente.llamar('fijar', { id: n.id, si: true }); a.id = n.id; } const y = await Puente.llamar('lista'); notas = y.notas.sort((p, r) => (r.fijada - p.fijada) || (r.cambiada - p.cambiada)); if (!PANEL || !act) pintar(); }
+    try { if (a.tipo === 'imagen') await Puente.llamar('titular', { id: a.id, titulo: d.titulo, descripcion: d.descripcion }); else { const n = await Puente.llamar('guardar', { id: a.id, ...d }); if (!a.id && a.fijada) await Puente.llamar('fijar', { id: n.id, si: true }); a.id = n.id; } const y = await Puente.llamar('lista'); notas = y.notas.sort((p, r) => (r.fijada - p.fijada) || (r.cambiada - p.cambiada)); if (!PANEL || !act) pintar(); }
     catch (e) { if (act === a) sucio = true; falla(e); }
   });
   return cola;
